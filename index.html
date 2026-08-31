@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fast AI</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100dvh;
+      font: 16px/1.45 ui-sans-serif, system-ui, sans-serif;
+      background: #0b0d10; color: #e8eaed;
+    }
+    main { max-width: 640px; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1 { font-size: 1.75rem; letter-spacing: .04em; margin: 0 0 .25rem; }
+    .sub { color: #9aa3ad; margin: 0 0 1.5rem; }
+    form { display: flex; gap: .5rem; }
+    input {
+      flex: 1; padding: .75rem .9rem; border: 1px solid #2a3139;
+      background: #14181d; color: inherit; border-radius: 8px; font: inherit;
+    }
+    button, .chip {
+      border: 0; border-radius: 8px; padding: .75rem 1rem;
+      background: #e8eaed; color: #0b0d10; font: inherit; font-weight: 600; cursor: pointer;
+    }
+    .chips { display: flex; flex-wrap: wrap; gap: .4rem; margin: .85rem 0 1.25rem; }
+    .chip { background: #1c2229; color: #c5ccd4; font-weight: 500; padding: .4rem .7rem; font-size: .85rem; }
+    pre {
+      white-space: pre-wrap; background: #14181d; border: 1px solid #2a3139;
+      border-radius: 8px; padding: 1rem; min-height: 4.5rem; margin: 0;
+    }
+    footer { margin-top: 2rem; color: #6d7680; font-size: .85rem; }
+    a { color: #9ecbff; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>FAST AI</h1>
+    <p class="sub">One file. No cloud. Answers in milliseconds. Runs here in the browser.</p>
+    <form id="f">
+      <input id="q" autofocus autocomplete="off" placeholder="sin of 90 degrees">
+      <button type="submit">Ask</button>
+    </form>
+    <div class="chips">
+      <button class="chip" type="button" data-q="who are you">who are you</button>
+      <button class="chip" type="button" data-q="sin of 90 degrees">sin of 90</button>
+      <button class="chip" type="button" data-q="2+2">2+2</button>
+      <button class="chip" type="button" data-q="how do you work">how it works</button>
+    </div>
+    <pre id="out">Ready.</pre>
+    <footer>
+      CLI: <code>python3 fast_ai.py "sin of 90 degrees"</code><br>
+      <a href="https://github.com/fitzyracing1/fish">fitzyracing1/fish</a> · MIT
+    </footer>
+  </main>
+  <script>
+    const KB = [
+      ["who are you", "Fast AI. One file. No cloud. Answers in milliseconds."],
+      ["what are you", "A local retrieval-plus-compose AI. Zero network. Instant."],
+      ["how do you work", "Tokenize, score knowledge with TF-IDF cosine, compose the top hits, run any matched tool."],
+      ["python trigonometry import", "from math import sin, cos, tan, radians, degrees, pi\n# degrees: sin(radians(90))"],
+      ["sin cos tan", "Use math.sin/cos/tan in radians. Convert with radians(deg) or degrees(rad)."],
+      ["sin 90", "sin(90°) = 1.  In Python: math.sin(math.radians(90))"],
+      ["pi", "pi ≈ 3.141592653589793.  math.pi"],
+      ["radians degrees", "radians(d) = d * pi / 180.  degrees(r) = r * 180 / pi."],
+      ["fastest ai", "This process. Smallest loop that still answers: retrieve, compute, speak."],
+      ["what can you do", "Answer from packed knowledge, do trig, arithmetic, and keep a one-turn memory."]
+    ];
+    const WORD = /[a-z0-9]+/g;
+    const toks = s => (s.toLowerCase().match(WORD) || []);
+    const docs = KB.map(([k, v]) => toks(k + " " + v));
+    const df = {};
+    docs.forEach(d => [...new Set(d)].forEach(w => df[w] = (df[w] || 0) + 1));
+    const N = docs.length;
+    const idf = Object.fromEntries(Object.entries(df).map(([w, c]) => [w, Math.log((N + 1) / (c + 1)) + 1]));
+    const vocab = Object.fromEntries(Object.keys(idf).sort().map((w, i) => [w, i]));
+    function vec(words) {
+      const tf = {};
+      words.forEach(w => tf[w] = (tf[w] || 0) + 1);
+      const n = Math.max(words.length, 1);
+      const v = new Array(Object.keys(vocab).length).fill(0);
+      for (const [w, c] of Object.entries(tf)) {
+        if (w in vocab) v[vocab[w]] = (c / n) * (idf[w] || 0);
+      }
+      return v;
+    }
+    const dot = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0);
+    const nrm = a => Math.sqrt(dot(a, a)) || 1e-12;
+    const docVecs = docs.map(vec);
+    const docNrm = docVecs.map(nrm);
+
+    function toolTrig(q) {
+      const m = q.match(/\b(sin|cos|tan)\s*(?:of\s*)?([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(deg|degree|degrees|°|rad|radians)?/i);
+      if (!m) return null;
+      const fn = m[1].toLowerCase(), val = parseFloat(m[2]);
+      const unit = (m[3] || "deg").toLowerCase();
+      const x = unit.startsWith("rad") ? val : val * Math.PI / 180;
+      const y = Math[fn](x);
+      const unitS = unit.startsWith("rad") ? "rad" : "°";
+      return `${fn}(${val}${unitS}) = ${y}`;
+    }
+    function toolEval(q) {
+      const m = q.match(/^\s*(?:what(?:'s| is)|compute|calc(?:ulate)?|eval)?\s*([-+]?(?:\d+\.?\d*|\.\d+)\s*[-+*/^]\s*[-+]?(?:\d+\.?\d*|\.\d+))\s*\??\s*$/i);
+      if (!m) return null;
+      const expr = m[1].replace(/\^/g, "**");
+      try {
+        const y = Function(`"use strict"; return (${expr.replace(/\*\*/g, "**")})`)();
+        return `${m[1]} = ${y}`;
+      } catch { return null; }
+    }
+
+    function answer(q) {
+      q = q.trim();
+      if (!q) return "";
+      const t0 = performance.now();
+      const hit = toolTrig(q) || toolEval(q);
+      if (hit) return `${hit}\n[${(performance.now() - t0).toFixed(2)} ms]`;
+      const qv = vec(toks(q)), qn = nrm(qv);
+      const scored = docVecs.map((dv, i) => [dot(qv, dv) / (qn * docNrm[i]), KB[i][1]])
+        .filter(x => x[0] > 0).sort((a, b) => b[0] - a[0]);
+      if (!scored.length || scored[0][0] < 0.08)
+        return `No packed fact for that. Ask trig, arithmetic, or how I work.\n[${(performance.now() - t0).toFixed(2)} ms]`;
+      const parts = [scored[0][1]];
+      if (scored[1] && scored[1][0] >= 0.18 && !parts[0].includes(scored[1][1])) parts.push(scored[1][1]);
+      return `${parts.join("\n")}\n[${(performance.now() - t0).toFixed(2)} ms]`;
+    }
+
+    const out = document.getElementById("out");
+    const input = document.getElementById("q");
+    document.getElementById("f").addEventListener("submit", e => {
+      e.preventDefault();
+      out.textContent = answer(input.value);
+    });
+    document.querySelectorAll(".chip").forEach(b => b.addEventListener("click", () => {
+      input.value = b.dataset.q;
+      out.textContent = answer(b.dataset.q);
+    }));
+  </script>
+</body>
+</html>
