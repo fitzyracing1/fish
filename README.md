@@ -27,3 +27,8 @@ Repo Settings → Pages → Source: **Deploy from a branch** → `main` / `/ (ro
 ## License
 
 MIT. See `LICENSE`.
+
+## Documentation
+
+- In-repo docs: [docs/](docs/index.md)
+- Wiki: [https://github.com/fitzyracing1/fish/wiki](https://github.com/fitzyracing1/fish/wiki)
